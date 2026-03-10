@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTM Thought Leader Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --surface2: #242736; --border: #2d3148;
+      --text: #e2e8f0; --text-muted: #94a3b8; --text-dim: #64748b;
+      --accent: #6366f1; --r: 12px; --rs: 8px;
+    }
+    body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.6; }
+
+    /* Layout */
+    #app { display:flex; flex-direction:column; min-height:100vh; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:18px 32px; background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; }
+    .hd-left { display:flex; align-items:center; gap:14px; }
+    .logo { display:flex; align-items:center; }
+    .app-title { font-size:20px; font-weight:700; letter-spacing:-0.3px; }
+    .app-sub { font-size:12px; color:var(--text-muted); margin-top:2px; }
+    .hd-right { display:flex; align-items:center; gap:12px; }
+    .updated { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); }
+    .dot { width:7px; height:7px; background:#10b981; border-radius:50%; animation:pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .btn { background:var(--surface2); border:1px solid var(--border); color:var(--text-muted); padding:7px 14px; border-radius:var(--rs); cursor:pointer; font-size:13px; font-family:inherit; transition:all .15s; }
+    .btn:hover { border-color:var(--accent); color:var(--accent); }
+    main { flex:1; padding:32px; max-width:1400px; margin:0 auto; width:100%; }
+    section { margin-bottom:36px; }
+    .section-title { font-size:16px; font-weight:600; margin-bottom:16px; letter-spacing:-0.2px; }
+    footer { text-align:center; padding:16px; font-size:12px; color:var(--text-dim); border-top:1px solid var(--border); }
+
+    /* States */
+    .state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:80px 20px; color:var(--text-muted); }
+    .spinner { width:36px; height:36px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .err { color:#f87171; }
+
+    /* KPI */
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:16px; }
+    .kpi-card { background:var(--surface); border:1px solid var(--border); border-top:3px solid transparent; border-radius:var(--r); padding:20px; transition:transform .15s; }
+    .kpi-card:hover { transform:translateY(-2px); }
+    .kpi-icon { font-size:22px; margin-bottom:8px; }
+    .kpi-val { font-size:28px; font-weight:700; letter-spacing:-0.5px; line-height:1.1; }
+    .kpi-lbl { font-size:12px; color:var(--text-muted); margin-top:4px; font-weight:500; }
+
+    /* Charts */
+    .charts-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .chart-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:20px; }
+    .chart-wide { grid-column:1/-1; }
+    .chart-title { font-size:14px; font-weight:600; margin-bottom:16px; }
+    .chart-wrap { position:relative; }
+
+    /* Directory */
+    .dir-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:24px; }
+    .dir-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+    .count-badge { font-size:13px; color:var(--text-muted); background:var(--surface2); padding:3px 10px; border-radius:20px; border:1px solid var(--border); }
+    .filters { display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+    .search { flex:1; min-width:220px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--rs); color:var(--text); font-family:inherit; font-size:13px; padding:8px 14px; outline:none; }
+    .search:focus { border-color:var(--accent); }
+    .search::placeholder { color:var(--text-dim); }
+    .sel { background:var(--surface2); border:1px solid var(--border); border-radius:var(--rs); color:var(--text); font-family:inherit; font-size:13px; padding:8px 14px; outline:none; cursor:pointer; }
+    .sel:focus { border-color:var(--accent); }
+    .tbl-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    thead th { background:var(--surface2); color:var(--text-muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.05em; padding:10px 14px; text-align:left; cursor:pointer; user-select:none; white-space:nowrap; border-bottom:1px solid var(--border); }
+    thead th:hover { color:var(--text); }
+    .si { margin-left:4px; opacity:.4; font-size:10px; }
+    .si.on { opacity:1; color:var(--accent); }
+    tbody tr { border-bottom:1px solid var(--border); cursor:pointer; transition:background .1s; }
+    tbody tr:hover { background:var(--surface2); }
+    tbody tr:last-child { border-bottom:none; }
+    td { padding:11px 14px; vertical-align:top; }
+    .name-col { font-weight:600; white-space:nowrap; }
+    .ml { color:var(--text-dim); text-decoration:none; font-size:12px; margin-left:6px; }
+    .ml:hover { color:var(--accent); }
+    .li-link { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; background:#0a66c2; color:#fff; border-radius:3px; font-size:9px; font-weight:700; text-decoration:none; margin-left:5px; vertical-align:middle; position:relative; top:-1px; }
+    .li-link:hover { background:#004182; }
+    .muted { color:var(--text-muted); }
+    .dim { color:var(--text-dim); }
+    .loc-tag { background:var(--surface2); border:1px solid var(--border); border-radius:20px; padding:2px 9px; font-size:12px; white-space:nowrap; color:var(--text-muted); }
+    .badge { display:inline-block; padding:2px 9px; border-radius:20px; border:1px solid; font-size:11px; font-weight:500; white-space:nowrap; }
+    .ai-pill { font-size:12px; color:#a5b4fc; background:#6366f111; border:1px solid #6366f133; border-radius:6px; padding:3px 8px; line-height:1.4; display:inline-block; max-width:280px; }
+    .tp { font-size:12px; max-width:200px; }
+    .tp-recent { color:#10b981; }
+    .tp-stale { color:#f59e0b; }
+    .tp-none { color:var(--text-dim); }
+    .tp-dot { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:5px; vertical-align:middle; position:relative; top:-1px; }
+    .tp-dot.recent { background:#10b981; }
+    .tp-dot.stale  { background:#f59e0b; }
+    .tp-dot.none   { background:#475569; }
+    .empty { text-align:center; color:var(--text-muted); padding:40px; }
+    .pager { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:20px; padding-top:20px; border-top:1px solid var(--border); }
+    .pager button { background:var(--surface2); border:1px solid var(--border); color:var(--text); padding:6px 14px; border-radius:var(--rs); cursor:pointer; font-size:13px; font-family:inherit; }
+    .pager button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+    .pager button:disabled { opacity:.4; cursor:not-allowed; }
+    .pg-info { font-size:13px; color:var(--text-muted); }
+
+    /* Quick filters */
+    .quick-filters { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
+    .quick-lbl { font-size:11px; color:var(--text-dim); font-weight:600; text-transform:uppercase; letter-spacing:.05em; margin-right:4px; }
+    .qchip { background:var(--surface2); border:1px solid var(--border); color:var(--text-muted); padding:5px 13px; border-radius:20px; cursor:pointer; font-size:12px; font-family:inherit; font-weight:500; transition:all .15s; white-space:nowrap; }
+    .qchip:hover { border-color:#6366f188; color:var(--text); }
+    .qchip.active { background:#6366f122; border-color:#6366f1; color:#a5b4fc; }
+    .qchip.red.active   { background:#ef444422; border-color:#ef4444; color:#fca5a5; }
+    .qchip.amber.active { background:#f59e0b22; border-color:#f59e0b; color:#fcd34d; }
+    .qchip.green.active { background:#10b98122; border-color:#10b981; color:#6ee7b7; }
+
+    /* Export button */
+    .export-btn { background:var(--surface2); border:1px solid var(--border); color:var(--text-muted); padding:5px 12px; border-radius:var(--rs); cursor:pointer; font-size:12px; font-family:inherit; transition:all .15s; display:flex; align-items:center; gap:5px; }
+    .export-btn:hover { border-color:#10b981; color:#10b981; }
+
+    /* Drawer */
+    .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:200; display:flex; justify-content:flex-end; }
+    .drawer { width:480px; max-width:95vw; background:var(--surface); height:100%; overflow-y:auto; padding:28px; border-left:1px solid var(--border); animation:slide .2s ease; }
+    @keyframes slide { from{transform:translateX(100%)} to{transform:translateX(0)} }
+    .d-close { float:right; background:none; border:1px solid var(--border); color:var(--text-muted); width:30px; height:30px; border-radius:6px; cursor:pointer; font-size:16px; }
+    .d-close:hover { color:var(--text); }
+    .d-name { font-size:20px; font-weight:700; margin:12px 0 4px; }
+    .d-title { color:var(--text-muted); font-size:13px; margin-bottom:16px; }
+    .d-sec { margin-top:18px; }
+    .d-lbl { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim); margin-bottom:5px; font-weight:600; }
+    .d-val { font-size:13px; color:var(--text); line-height:1.6; }
+    hr { border:none; border-top:1px solid var(--border); margin:16px 0; }
+    .crm-badge { display:inline-block; font-size:10px; font-weight:600; background:#6366f122; color:#a5b4fc; border:1px solid #6366f144; border-radius:4px; padding:1px 5px; margin-left:6px; vertical-align:middle; letter-spacing:.03em; }
+
+    @media(max-width:768px) { .charts-grid{grid-template-columns:1fr} .chart-wide{grid-column:1} header{flex-direction:column;gap:12px;align-items:flex-start;padding:16px 20px} main{padding:20px} }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="state"><div class="spinner"></div><p>Loading…</p></div>
+</div>
+
+<script>
+// ── CRM Enrichment (Actively AI — pulled Mar 2026) ────────────────────────────
+// Maps lowercase company name → AI initiative text sourced from CRM account intel
+const CRM_ENRICHMENT = {
+  'aircall': 'Evolving from VoIP to AI-enabled communications platform; AI products platform, AI-powered knowledge agent, and AI-powered phone capabilities for sales teams to boost rep productivity and expand TAM via AI/texting trends.',
+  'anrok': 'AI-native global sales tax automation platform — uses AI-driven classification to manage complex tax obligations at scale, embedded into revenue workflows (Salesforce Revenue Cloud) so sales teams can automate tax in the deal cycle.',
+  'appfolio': 'Realm-X: embedded generative AI and agentic platform powering "Performers" and Resident Messenger agents to automate property management workflows. Used internally to drive outcome-based performance management and prioritization of high-value accounts.',
+  'beyondtrust': 'C-suite and board-driven initiative to modernize GTM with "real" AI — replacing manual spreadsheet-based forecasting with unified, AI-driven revenue forecasting and pipeline quality insights. Evaluating AI revtech platforms for forecasting accuracy and rep efficiency gains.',
+  'birdeye': 'AI-powered, agentic marketing & CX platform (Reviews AI, Listings AI, Social AI, Insights AI) automating review generation, messaging, and lead capture for multi-location businesses. Revenue leaders also pushing internal AI transformation for call analysis, sales automation, and AI-driven RevOps.',
+  'brex': 'Building an AI-native GTM and RevOps stack using AI agents to automate prospect research, targeting, and sequencing with relevance-based messaging to improve SDR meeting rates. Investing in a unified data layer with per-account AI agents across Salesforce and sales tools.',
+  'cherry': 'Deploying Actively AI as an intelligence layer over Salesforce, Salesloft, and Gong — building a Cherry-specific model that scores accounts, recommends next-best prospects, and generates tailored outbound. Goal: cut AE prospecting time from 30% to 10–15% and scale outbound without adding SDR headcount.',
+  'constant contact': 'Core AI initiative: AI-powered Campaign Builder and AI Content Generator, automatically creating multi-channel campaigns across email, social, SMS, and events in minutes for SMB customers. Scaling AI-powered targeting, personalization, and campaign creation to modernize the platform.',
+  'cresta': 'AI-first contact center and revenue platform using generative AI for real-time sales coaching, conversation intelligence, automated QA, and virtual agents handling outbound and qualification. Series D funding being deployed to scale GTM around AI Agents and agentic assist products.',
+  'dbt labs': 'Uses AI extensively across GTM, combining intent, signal, and machine data to power an internally built "Prospecting Command Center" that surfaces and prioritizes opportunities for sales. System continuously learns from cold calls, emails, and rep activity to optimize the GTM motion.',
+  'digitalocean': 'Repositioning as an "agentic inference cloud" — investing in GPU Droplets and AI/ML infrastructure to host production AI workloads. Built a dedicated Cloud & AI Sales org targeting AI-native startups and enterprise workloads using Salesforce-centric RevOps and PLG motions.',
+  'doordash': 'Top-down CEO/CRO push for an AI-native GTM platform in 2026 — consolidating 12+ tools into AI-native infrastructure for lead prioritization, research automation, and per-account next-best-action agents. Piloting Momentum and Actively for SDR orchestration and transcript intelligence.',
+  'epsilon': 'Board-level mandate to embed AI across data, product, and GTM infrastructure for FY2026. Commercially executing via Epsilon Retail Media, combining CORE ID identity graph with AI-driven decisioning for identity-based advertising and revenue growth.',
+  'everlaw': 'EverlawAI Assistant: suite of generative AI features (Review Assistant, Coding Suggestions, Writing Assistant) in the e-discovery platform meeting FedRAMP requirements. Internally "heavily adopting AI" in the sales motion using Gong and intent/docket signals for AI-driven prospecting.',
+  'g-p': 'G-P Gia: proprietary generative AI "global HR agent" powering the EOR platform, recognized as 2025 Top HR Product. CEO mandate to embed AI across all GTM teams; running in-house LLM analytics on Gong and Databricks plus AI for BDR outreach and call analysis.',
+  'gigamon': 'Cautiously building a GTM AI stack focused on prescriptive next-best-action guidance, pipeline generation, and ROI visibility — implementing Glean and training teams to build their own AI agents. Any new AI vendor adoption gated by rigorous AI security review and proof of clear revenue impact.',
+  'google': 'Building an internal AI-powered GTM and sales tooling roadmap with dedicated AI GTM leads across Cloud, Ads, and Workspace. Primarily relying on its own AI-native revenue and sales intelligence capabilities; declined adding external AI tools due to a robust internal roadmap.',
+  'gusto': 'Heavily investing in AI-powered GTM via internal agent platform (Gumloop) and a centralized customer-knowledge "brain" (Gus) powering next-best-actions, coaching agents, and churn/expansion tactics across a ~700-person GTM org. AI coaching and churn agents have driven ~40% conversion lift.',
+  'harvey': 'GTM strategy centers on selling a frontier agentic AI platform as a legal copilot for law firms and in-house legal teams. Investing heavily in GTM tooling (Salesforce, Salesloft, Gong, Clay) and evaluating AI call-intelligence vendors for prescriptive next-best-actions and faster rep ramp.',
+  'intel corporation': 'Scaling a homegrown "Sales AI" into AI-native GTM infrastructure via an AI Center of Excellence, embedding GenAI/ML across revenue workflows — seller productivity, pipeline qualification, account planning, and partner programs. Focuses on per-account AI-driven recommendations to prioritize high-propensity accounts.',
+  'miro': 'AI-driven GTM strategy: unifying signals from Salesforce, Gong, Slack, and Common Room into a continuously updated account health view with prescriptive next-best actions for reps. Goal: move beyond dashboards to customer-specific, value-based recommendations that compress experimentation cycles from quarters to weeks.',
+  'netskope': 'GTM AI initiative focused on operationalizing SDR prospecting — AI to prioritize accounts/contacts, improve targeting and personalization, and drive outbound efficiency across a growing SDR team. Actively evaluating AI SDRs, chatbots, and dialers to reduce manual research time and drive predictable pipeline.',
+  'new relic': 'Executive-led AI-first GTM transformation to make the sales and revenue org "AI native" — using Snowflake as a single source of truth while evaluating AI tools for prescriptive next-best actions and automated prospecting. Shifting observability platform to real-time AI-assisted insights and agentic AI integrations.',
+  'openai': 'Aggressively deploying its own GPT models to power internal GTM and RevOps: automated cognitive extraction for GTM decision support, AI-driven revenue insights, meeting intelligence, and CRM automation on top of Salesforce. Dedicated AI deployment function (AI Deployment Manager, Head of GTM Systems) within the GTM org.',
+  'paypal': 'Moving from siloed AI tools toward a unified, agentic intelligence layer over Salesforce, Gong, and other systems — automating CRM hygiene, surfacing next-best actions, and improving seller productivity. GTM AI targets: cut seller ramp time ~25%, reduce sales cycle time ~20%, automate routine admin work.',
+  'ping identity': 'Investing in AI-driven GTM via People.ai and MEDDPICC-based opportunity scorecards, with enablement leaders embedding AI tooling into revenue training. Strategically positioning identity as the control plane for AI with the "Identity for AI" offering and broader AI governance program.',
+  'proofpoint': 'CEO-driven "Project Horizon" AI transformation — rolling out ChatGPT and custom GPTs across departments while using Salesforce, Outreach, 6sense, and Snowflake to power dynamic ICPs and automated agents. GTM AI priority: hyper-personalized, multi-threaded prospecting at scale to improve BDR efficiency and pipeline quality.',
+  'rocket software': 'GTM AI strategy: "big OpenAI shop" with internal tools including "Ask Rocket" copilot and agentic role-playing engine for sales training. Formal AI committee for rigorous business-case validation; primary goal is using AI to identify and execute cross-sell, upsell, and whitespace opportunities in the large installed base.',
+  'stripe': 'Building an AI-native GTM stack in-house with a marketing-owned SDR AI team, focused on signal-based outbound and higher rep efficiency. Strategy favors proprietary AI and GTM data science to centralize intelligence across the funnel rather than relying on external sales tech.',
+  'superhuman (formerly grammarly)': 'Core AI initiative: Superhuman for Sales — AI-native email client drafting replies in the seller\'s own voice, auto-summarizing threads, and streamlining outreach across the sales cycle. Integrates with Salesforce and HubSpot to keep deals moving faster and improve outbound productivity.',
+  'toast': 'GTM-focused AI steering committee led by Sales Strategy evaluating internal builds and external vendors — deploying AI for next-best-action recommendations across Salesforce, Salesloft, and Slack. Targeting controlled opportunity growth and improved win rates by solving sales productivity gaps for large field and AE teams.',
+  'twilio': 'Building an in-house AI platform with a multi-LLM gateway, internal ML models for propensity/churn, and sales-focused tools including an email co-pilot and RFP assistant. Core GTM AI goal: "Marvel-level" reasoning across many internal signals to guide reps with next-best-action recommendations.',
+  'uber': 'Commercializing "Uber AI Solutions" — an enterprise AI data and services business providing data labeling, testing, and AI infrastructure. Internally investing in AI-native GTM systems, Enterprise GenAI Strategy COE, and AI-powered sales enablement to improve rep productivity and scale AI-powered growth.',
+  'vanta': 'Launched the Vanta AI Agent — agentic trust platform using LLM-based reasoning to automate compliance workflows, auto-answer security questionnaires, and reduce trust-friction in deals. Internally building GTM AI agents to aggregate and score prospects, giving sellers a prioritized punch list across segments.',
+  'varonis': 'Building internal AI agents on Azure and Salesforce for operations, GTM, and support; evaluating external AI prospecting tools (Actively, Salesloft AI, HockeyStack) to increase qualified pipeline without adding headcount. Already using Microsoft Copilot in sales and demand gen; goal: cut SDR research time and automate prospecting.',
+  'yelp': 'Top-down AI-driven revenue intelligence initiative led by Karan Virani — building an AI-native platform delivering daily prescriptive next-best-action recommendations for the sales org. Primarily building in-house AI tools integrated with Salesforce, with proprietary AI for call analysis, account prioritization, and messaging at scale.',
+  'zoominfo': 'Core AI initiative: Copilot and Copilot Workspace — an AI-powered sales execution engine unifying CRM and ZoomInfo data, surfacing real-time buying signals, and using AI agents for account research, outreach drafting, and next-best actions. Extended by GTM Studio for RevOps teams to build and activate AI-enriched audiences.',
+  'zscaler': 'Building an AI-first GTM organization centered on in-house agents (Z-chat, five-agent "Sales Assistant" suite) and the Z Command Center orchestration layer delivering signal-driven prioritization and prescriptive next-best actions. Goal: increase revenue per headcount by unifying agents in Slack, Salesforce, and internal tools.',
+  'databricks': 'Uses AI extensively across GTM — AI-powered rep training simulations (on Databricks\' own platform), AI-driven churn prediction, and a data-first RevOps model. CRO uses AI "in everything they do" for growth decisions including international expansion and AI-based coaching programs.',
+};
+
+// ── LinkedIn URL Map (name → profile URL) ────────────────────────────────────
+const LINKEDIN_MAP = {
+  'bobby lukeman':  'https://www.linkedin.com/in/robertlukeman/',
+  'sahana sarma':   'https://www.linkedin.com/in/sahana-sarma-03b235b1/',
+  'isabelle staub': 'https://www.linkedin.com/in/isabelle-maliar-staub/',
+};
+
+// ── Name → Company fallback (contacts whose company field is blank in sheet) ─
+const NAME_TO_COMPANY = {
+  'sahana sarma':   'Databricks',
+  'isabelle staub': 'Twilio',
+};
+
+const SHEET_ID = '1ikKW0kVqqeSwabBVdusDZM5_H4ugo-o-dk8RnjpP_Us';
+const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=0`;
+const POLL_MS = 60000;
+const COLORS = ['#6366f1','#0ea5e9','#10b981','#f59e0b','#ec4899','#8b5cf6','#14b8a6','#f97316','#ef4444','#84cc16'];
+const ROLE_COLORS = {
+  'CRO/Sales Leader':'#6366f1',
+  'RevOps/GTM Strategy/Data Science':'#0ea5e9',
+  'Marketing/Demand Gen':'#10b981',
+  'Customer Success':'#f59e0b',
+  'Product':'#ec4899',
+};
+
+// ── State ────────────────────────────────────────────────────────────────────
+let allData = [];
+let filtered = [];
+let search = '', roleFilter = 'All', locFilter = 'All', quickFilter = 'all';
+let sortKey = 'name', sortDir = 'asc';
+let page = 1;
+const PAGE = 20;
+let selectedRow = null;
+let lastUpdated = null;
+let chartInstances = {};
+
+// ── Touchpoint recency helper ─────────────────────────────────────────────────
+const MONTH_MAP = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function parseTouchpointDate(tp) {
+  if (!tp) return null;
+  const m = tp.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,.]?\s*(\d{4})/i);
+  if (!m) return null;
+  const month = MONTH_MAP[m[1].toLowerCase().slice(0,3)];
+  return new Date(parseInt(m[2]), month, 1);
+}
+function touchpointStatus(tp) {
+  const d = parseTouchpointDate(tp);
+  if (!d) return 'none';
+  const days = (Date.now() - d.getTime()) / 86400000;
+  return days <= 90 ? 'recent' : 'stale';
+}
+function exportCSV() {
+  const fields = ['name','title','company','location','role','email','lastTouchpoint','aiInitiative','otherNotes'];
+  const headers = ['Name','Title','Company','Location','Role','Email','Last Touchpoint','AI Initiative','Other Notes'];
+  const rows = [headers.join(',')];
+  filtered.forEach(r => {
+    rows.push(fields.map(f => '"' + (r[f]||'').replace(/"/g,'""') + '"').join(','));
+  });
+  const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gtm-leads-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// ── Fetch ─────────────────────────────────────────────────────────────────────
+async function fetchData() {
+  try {
+    const res = await fetch(CSV_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    allData = parsed.data.map(r => ({
+      name: (r['Name']||'').trim(),
+      title: (r['Title']||'').trim(),
+      location: (r['Location']||'').trim(),
+      company: (r['Company']||'').trim(),
+      role: (r['Role Generalization']||'').trim(),
+      email: (r['Email']||'').trim(),
+      lastTouchpoint: (r['Last touchpoint']||'').trim(),
+      aiInitiative: (r['AI initiative']||'').trim(),
+      otherNotes: (r['Other notes']||'').trim(),
+      linkedIn: (r['LinkedIn URL']||r['LinkedIn']||r['LinkedIn Profile']||'').trim(),
+    })).filter(r => r.name);
+    // Fix contacts with blank company using name lookup
+    allData.forEach(r => {
+      if (!r.company) {
+        const fill = NAME_TO_COMPANY[r.name.toLowerCase()];
+        if (fill) r.company = fill;
+      }
+    });
+    // Merge CRM enrichment for contacts with no AI initiative from the sheet
+    allData.forEach(r => {
+      if (!r.aiInitiative) {
+        const key = r.company.toLowerCase();
+        if (CRM_ENRICHMENT[key]) {
+          r.aiInitiative = CRM_ENRICHMENT[key];
+          r.crmEnriched = true;
+        }
+      }
+    });
+    // Merge LinkedIn URLs from map (fills in what the sheet doesn't have yet)
+    allData.forEach(r => {
+      if (!r.linkedIn) {
+        const li = LINKEDIN_MAP[r.name.toLowerCase()];
+        if (li) r.linkedIn = li;
+      }
+    });
+    lastUpdated = new Date();
+    render();
+  } catch(e) {
+    renderError(e.message);
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function countBy(arr, key) {
+  const c = {};
+  arr.forEach(d => { const v = d[key]||'Unknown'; c[v]=(c[v]||0)+1; });
+  return Object.entries(c).map(([k,v])=>({k,v})).sort((a,b)=>b.v-a.v);
+}
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function fmt(d) { return d ? d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : ''; }
+
+// ── KPI ───────────────────────────────────────────────────────────────────────
+function renderKPI() {
+  const total = allData.length;
+  const companies = new Set(allData.map(d=>d.company).filter(Boolean)).size;
+  const locs = new Set(allData.map(d=>d.location).filter(Boolean)).size;
+  const withAI = allData.filter(d=>d.aiInitiative).length;
+  const withTouch = allData.filter(d=>d.lastTouchpoint).length;
+  const pct = total ? Math.round(withAI/total*100) : 0;
+  const cards = [
+    {lbl:'Total Contacts', val:total, icon:'👤', color:'#6366f1'},
+    {lbl:'Companies', val:companies, icon:'🏢', color:'#0ea5e9'},
+    {lbl:'Regions', val:locs, icon:'🌍', color:'#10b981'},
+    {lbl:'With AI Initiative', val:`${withAI} (${pct}%)`, icon:'🤖', color:'#f59e0b'},
+    {lbl:'Engaged (Touchpoint)', val:withTouch, icon:'📬', color:'#ec4899'},
+  ];
+  return `<div class="kpi-grid">${cards.map(c=>`
+    <div class="kpi-card" style="border-top-color:${c.color}">
+      <div class="kpi-icon">${c.icon}</div>
+      <div class="kpi-val" style="color:${c.color}">${esc(c.val)}</div>
+      <div class="kpi-lbl">${esc(c.lbl)}</div>
+    </div>`).join('')}</div>`;
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+function renderChartsHTML() {
+  return `<div class="charts-grid">
+    <div class="chart-card"><h3 class="chart-title">Contacts by Role</h3><div class="chart-wrap" style="height:300px"><canvas id="chart-role"></canvas></div></div>
+    <div class="chart-card"><h3 class="chart-title">Contacts by Region</h3><div class="chart-wrap" style="height:240px"><canvas id="chart-loc"></canvas></div></div>
+    <div class="chart-card chart-wide"><h3 class="chart-title">Top Companies by Contact Count</h3><div class="chart-wrap" style="height:260px"><canvas id="chart-co"></canvas></div></div>
+  </div>`;
+}
+
+const CHART_DEFAULTS = {
+  plugins: { legend: { labels: { color:'#94a3b8', font:{size:12,family:'Inter'} } } },
+  scales: { x:{ ticks:{color:'#94a3b8',font:{size:12}}, grid:{color:'#2d3148'} }, y:{ ticks:{color:'#94a3b8',font:{size:12}}, grid:{color:'#2d3148'} } }
+};
+
+function buildCharts() {
+  // destroy old
+  Object.values(chartInstances).forEach(c => c.destroy());
+  chartInstances = {};
+
+  const roleData = countBy(allData, 'role').filter(d => d.k !== 'Unknown');
+  const locData  = countBy(allData, 'location').filter(d => d.k !== 'Unknown').slice(0,8);
+  const coData   = countBy(allData, 'company').filter(d => d.k !== 'Unknown' && d.k !== '').slice(0,10);
+
+  // Role — doughnut
+  const cRole = document.getElementById('chart-role');
+  if (cRole) {
+    chartInstances.role = new Chart(cRole, {
+      type: 'doughnut',
+      data: {
+        labels: roleData.map(d=>d.k),
+        datasets:[{ data:roleData.map(d=>d.v), backgroundColor:COLORS, borderColor:'#1a1d27', borderWidth:2 }]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ position:'bottom', labels:{color:'#94a3b8',font:{size:11},boxWidth:12,padding:10} },
+          tooltip:{ callbacks:{ label: ctx => ` ${ctx.label}: ${ctx.parsed}` } } }
+      }
+    });
+  }
+
+  // Location — bar
+  const cLoc = document.getElementById('chart-loc');
+  if (cLoc) {
+    chartInstances.loc = new Chart(cLoc, {
+      type:'bar',
+      data:{
+        labels:locData.map(d=>d.k),
+        datasets:[{ data:locData.map(d=>d.v), backgroundColor:COLORS, borderRadius:4, borderSkipped:false }]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.parsed.y} contacts`}} },
+        scales:{ x:{ticks:{color:'#94a3b8',font:{size:12}},grid:{color:'#2d3148'}}, y:{ticks:{color:'#94a3b8',font:{size:12},stepSize:1},grid:{color:'#2d3148'},beginAtZero:true} }
+      }
+    });
+  }
+
+  // Company — horizontal bar
+  const cCo = document.getElementById('chart-co');
+  if (cCo) {
+    chartInstances.co = new Chart(cCo, {
+      type:'bar',
+      data:{
+        labels:coData.map(d=>d.k),
+        datasets:[{ data:coData.map(d=>d.v), backgroundColor:COLORS, borderRadius:4, borderSkipped:false }]
+      },
+      options:{
+        indexAxis:'y', responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.parsed.x} contacts`}} },
+        scales:{ x:{ticks:{color:'#94a3b8',font:{size:12},stepSize:1},grid:{color:'#2d3148'},beginAtZero:true}, y:{ticks:{color:'#94a3b8',font:{size:11}},grid:{color:'#2d3148'}} }
+      }
+    });
+  }
+}
+
+// ── Directory ─────────────────────────────────────────────────────────────────
+function applyFilters() {
+  const q = search.toLowerCase();
+  filtered = allData.filter(d => {
+    const ms = !q || [d.name,d.title,d.company,d.aiInitiative,d.otherNotes].some(f=>f.toLowerCase().includes(q));
+    const matchRole = roleFilter==='All'||d.role===roleFilter;
+    const matchLoc  = locFilter==='All'||d.location===locFilter;
+    let matchQuick = true;
+    if (quickFilter === 'missing-ai')   matchQuick = !d.aiInitiative;
+    if (quickFilter === 'no-touchpoint') matchQuick = !d.lastTouchpoint;
+    if (quickFilter === 'recently-engaged') matchQuick = touchpointStatus(d.lastTouchpoint) === 'recent';
+    return ms && matchRole && matchLoc && matchQuick;
+  }).sort((a,b) => {
+    const av=(a[sortKey]||'').toLowerCase(), bv=(b[sortKey]||'').toLowerCase();
+    return sortDir==='asc'?(av<bv?-1:av>bv?1:0):(av<bv?1:av>bv?-1:0);
+  });
+}
+
+function uniqueVals(key) {
+  return [...new Set(allData.map(d=>d[key]).filter(Boolean))].sort();
+}
+
+function si(col) {
+  const on = sortKey===col;
+  const arrow = on ? (sortDir==='asc'?'↑':'↓') : '↕';
+  return `<span class="si${on?' on':''}">${arrow}</span>`;
+}
+
+function truncate(s, n) { return s && s.length > n ? s.slice(0,n)+'…' : s; }
+
+function roleBadge(role) {
+  const color = ROLE_COLORS[role]||'#64748b';
+  return `<span class="badge" style="background:${color}22;color:${color};border-color:${color}44">${esc(role||'Other')}</span>`;
+}
+
+function touchpointCell(tp) {
+  if (!tp) return `<span class="tp tp-none"><span class="tp-dot none"></span>No touchpoint</span>`;
+  const status = touchpointStatus(tp);
+  const cls = status === 'recent' ? 'tp-recent' : status === 'stale' ? 'tp-stale' : 'tp-none';
+  return `<span class="tp ${cls}" title="${esc(tp)}"><span class="tp-dot ${status}"></span>${esc(truncate(tp,55))}</span>`;
+}
+
+function renderDirectory() {
+  applyFilters();
+  const roles = ['All',...uniqueVals('role')];
+  const locs  = ['All',...uniqueVals('location')];
+  const totalPages = Math.ceil(filtered.length/PAGE);
+  const rows = filtered.slice((page-1)*PAGE, page*PAGE);
+
+  const roleOpts = roles.map(r=>`<option${r===roleFilter?' selected':''}>${esc(r)}</option>`).join('');
+  const locOpts  = locs.map(l=>`<option${l===locFilter?' selected':''}>${esc(l)}</option>`).join('');
+
+  // Quick filter counts
+  const missingAI = allData.filter(d => !d.aiInitiative).length;
+  const noTouch   = allData.filter(d => !d.lastTouchpoint).length;
+  const recentEngage = allData.filter(d => touchpointStatus(d.lastTouchpoint)==='recent').length;
+
+  const chips = [
+    { id:'all',              label:`All (${allData.length})`,          cls:'' },
+    { id:'missing-ai',       label:`Missing AI Data (${missingAI})`,   cls:'red' },
+    { id:'no-touchpoint',    label:`No Touchpoint (${noTouch})`,       cls:'amber' },
+    { id:'recently-engaged', label:`Recently Engaged (${recentEngage})`, cls:'green' },
+  ].map(c=>`<button class="qchip ${c.cls}${quickFilter===c.id?' active':''}" data-quick="${c.id}">${c.label}</button>`).join('');
+
+  const tbody = rows.length===0
+    ? `<tr><td colspan="7" class="empty">No contacts match your filters.</td></tr>`
+    : rows.map((row,i)=>`
+      <tr data-idx="${(page-1)*PAGE+i}">
+        <td><span class="name-col">${esc(row.name)}</span>${row.email?`<a class="ml" href="mailto:${esc(row.email)}" onclick="event.stopPropagation()" title="Send email">✉</a>`:''}${row.linkedIn?`<a class="li-link" href="${esc(row.linkedIn)}" target="_blank" onclick="event.stopPropagation()" title="LinkedIn Profile">in</a>`:''}</td>
+        <td class="muted">${esc(truncate(row.title,50))||'<span class="dim">—</span>'}</td>
+        <td style="font-weight:500;white-space:nowrap">${esc(row.company)||'<span class="dim">—</span>'}</td>
+        <td>${row.location?`<span class="loc-tag">${esc(row.location)}</span>`:'<span class="dim">—</span>'}</td>
+        <td>${roleBadge(row.role)}</td>
+        <td>${row.aiInitiative?`<span class="ai-pill" title="${esc(row.aiInitiative)}">${esc(truncate(row.aiInitiative,65))}${row.crmEnriched?' <span class="crm-badge">CRM</span>':''}</span>`:'<span class="dim">—</span>'}</td>
+        <td>${touchpointCell(row.lastTouchpoint)}</td>
+      </tr>`).join('');
+
+  const pager = totalPages>1 ? `
+    <div class="pager">
+      <button id="prev-btn" ${page===1?'disabled':''}>← Prev</button>
+      <span class="pg-info">Page ${page} of ${totalPages}</span>
+      <button id="next-btn" ${page===totalPages?'disabled':''}>Next →</button>
+    </div>` : '';
+
+  return `<div class="dir-box">
+    <div class="dir-top">
+      <h2 class="section-title" style="margin:0">Contact Directory</h2>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="count-badge">${filtered.length} contacts</span>
+        <button class="export-btn" id="export-btn">⬇ Export CSV</button>
+      </div>
+    </div>
+    <div class="quick-filters">
+      <span class="quick-lbl">Quick:</span>
+      ${chips}
+    </div>
+    <div class="filters">
+      <input class="search" id="search-inp" type="text" placeholder="Search name, company, AI initiative…" value="${esc(search)}" />
+      <select class="sel" id="role-sel">${roleOpts}</select>
+      <select class="sel" id="loc-sel">${locOpts}</select>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th data-col="name">Name ${si('name')}</th>
+          <th data-col="title">Title ${si('title')}</th>
+          <th data-col="company">Company ${si('company')}</th>
+          <th data-col="location">Region ${si('location')}</th>
+          <th data-col="role">Role ${si('role')}</th>
+          <th>AI Initiative</th>
+          <th data-col="lastTouchpoint">Last Touchpoint ${si('lastTouchpoint')}</th>
+        </tr></thead>
+        <tbody>${tbody}</tbody>
+      </table>
+    </div>
+    ${pager}
+  </div>`;
+}
+
+// ── Drawer ────────────────────────────────────────────────────────────────────
+function renderDrawer() {
+  if (!selectedRow) return '';
+  const r = selectedRow;
+  const fields = [
+    {lbl:'Company', val:r.company},
+    {lbl:'Location', val:r.location},
+    {lbl:'Role Category', val:r.role},
+    {lbl:'Email', val:r.email?`<a href="mailto:${esc(r.email)}" style="color:#6366f1">${esc(r.email)}</a>`:''},
+    {lbl:'LinkedIn', val:r.linkedIn?`<a href="${esc(r.linkedIn)}" target="_blank" style="color:#0a66c2;font-weight:500">View LinkedIn Profile →</a>`:''},
+    {lbl:'AI Initiative', val:r.aiInitiative?(r.crmEnriched?`${esc(r.aiInitiative)}<br><span class="crm-badge" style="display:inline-block;margin-top:6px;font-size:10px;padding:2px 7px">🤖 Source: CRM · Actively AI</span>`:r.aiInitiative):null},
+    {lbl:'Last Touchpoint', val:r.lastTouchpoint},
+    {lbl:'Notes', val:r.otherNotes},
+  ].filter(f=>f.val);
+  return `<div class="overlay" id="overlay">
+    <div class="drawer">
+      <button class="d-close" id="drawer-close">×</button>
+      <div class="kpi-icon" style="margin-top:4px;font-size:24px">👤</div>
+      <div class="d-name">${esc(r.name)}</div>
+      <div class="d-title">${esc(r.title)}</div>
+      <hr>
+      ${fields.map(f=>`<div class="d-sec"><div class="d-lbl">${esc(f.lbl)}</div><div class="d-val">${f.val}</div></div>`).join('')}
+    </div>
+  </div>`;
+}
+
+// ── Full render ───────────────────────────────────────────────────────────────
+function render() {
+  const chartsAlreadyExist = !!document.getElementById('chart-role');
+
+  document.getElementById('app').innerHTML = `
+    <header>
+      <div class="hd-left">
+        <div class="logo">
+          <svg viewBox="0 0 40 40" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
+            <rect width="40" height="40" rx="9" fill="#000"/>
+            <path d="M8 32 L8 16 C8 8.5 13.5 7 19 7 L19 13 C15.5 13 14 15 14 17.5 L14 32 Z" fill="#fff"/>
+            <path d="M21 7 C29.5 7 32 12.5 32 19.5 C32 26.5 29.5 32 21 32 L21 26 C26 26 26 23 26 19.5 C26 16 26 13 21 13 Z" fill="#fff"/>
+          </svg>
+        </div>
+        <div>
+          <div class="app-title">GTM Thought Leader Tracker</div>
+          <div class="app-sub">AI in the GTM Space · SaaS Leaders · Live from Google Sheets</div>
+        </div>
+      </div>
+      <div class="hd-right">
+        ${lastUpdated?`<span class="updated"><span class="dot"></span>Updated ${fmt(lastUpdated)}</span>`:''}
+        <button class="btn" id="refresh-btn">↻ Refresh</button>
+      </div>
+    </header>
+    <main>
+      <section>${renderKPI()}</section>
+      <section>
+        <h2 class="section-title">Analytics Overview</h2>
+        ${renderChartsHTML()}
+      </section>
+      <section>${renderDirectory()}</section>
+    </main>
+    <footer>Auto-refreshes every 60 seconds · Data source: Google Sheets</footer>
+    ${renderDrawer()}
+  `;
+
+  bindEvents();
+  buildCharts();
+}
+
+function renderError(msg) {
+  document.getElementById('app').innerHTML = `
+    <header>
+      <div class="hd-left"><div class="logo">🤖</div><div><div class="app-title">GTM Thought Leader Tracker</div></div></div>
+    </header>
+    <main>
+      <div class="state">
+        <p class="err">⚠ Could not load data: ${esc(msg)}</p>
+        <p>Make sure the Google Sheet is shared as "Anyone with the link can view."</p>
+        <button class="btn" id="refresh-btn">Try again</button>
+      </div>
+    </main>`;
+  document.getElementById('refresh-btn')?.addEventListener('click', fetchData);
+}
+
+// ── Events ────────────────────────────────────────────────────────────────────
+function bindEvents() {
+  document.getElementById('refresh-btn')?.addEventListener('click', fetchData);
+
+  document.getElementById('search-inp')?.addEventListener('input', e => {
+    search = e.target.value; page = 1; rerenderDir();
+  });
+  document.getElementById('role-sel')?.addEventListener('change', e => {
+    roleFilter = e.target.value; page = 1; rerenderDir();
+  });
+  document.getElementById('loc-sel')?.addEventListener('change', e => {
+    locFilter = e.target.value; page = 1; rerenderDir();
+  });
+  document.querySelectorAll('.qchip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      quickFilter = chip.dataset.quick; page = 1; rerenderDir();
+    });
+  });
+  document.getElementById('export-btn')?.addEventListener('click', exportCSV);
+
+  document.querySelectorAll('thead th[data-col]').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (sortKey===col) sortDir = sortDir==='asc'?'desc':'asc';
+      else { sortKey=col; sortDir='asc'; }
+      page=1; rerenderDir();
+    });
+  });
+
+  document.querySelectorAll('tbody tr[data-idx]').forEach(tr => {
+    tr.addEventListener('click', () => {
+      const idx = parseInt(tr.dataset.idx);
+      selectedRow = filtered[idx];
+      rerenderDrawer();
+    });
+  });
+
+  document.getElementById('prev-btn')?.addEventListener('click', () => { page--; rerenderDir(); });
+  document.getElementById('next-btn')?.addEventListener('click', () => { page++; rerenderDir(); });
+
+  document.getElementById('overlay')?.addEventListener('click', e => {
+    if (e.target.id==='overlay' || e.target.id==='drawer-close') {
+      selectedRow = null; rerenderDrawer();
+    }
+  });
+}
+
+function rerenderDir() {
+  const dirBox = document.querySelector('.dir-box');
+  if (dirBox) {
+    dirBox.outerHTML = renderDirectory();
+    // re-query after DOM update
+    const newDir = document.querySelector('.dir-box');
+    bindDirEvents();
+  } else {
+    render();
+  }
+}
+
+function bindDirEvents() {
+  document.getElementById('search-inp')?.addEventListener('input', e => {
+    search = e.target.value; page = 1; rerenderDir();
+  });
+  document.getElementById('role-sel')?.addEventListener('change', e => {
+    roleFilter = e.target.value; page = 1; rerenderDir();
+  });
+  document.getElementById('loc-sel')?.addEventListener('change', e => {
+    locFilter = e.target.value; page = 1; rerenderDir();
+  });
+  document.querySelectorAll('.qchip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      quickFilter = chip.dataset.quick; page = 1; rerenderDir();
+    });
+  });
+  document.getElementById('export-btn')?.addEventListener('click', exportCSV);
+  document.querySelectorAll('thead th[data-col]').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (sortKey===col) sortDir = sortDir==='asc'?'desc':'asc';
+      else { sortKey=col; sortDir='asc'; }
+      page=1; rerenderDir();
+    });
+  });
+  document.querySelectorAll('tbody tr[data-idx]').forEach(tr => {
+    tr.addEventListener('click', () => {
+      selectedRow = filtered[parseInt(tr.dataset.idx)];
+      rerenderDrawer();
+    });
+  });
+  document.getElementById('prev-btn')?.addEventListener('click', () => { page--; rerenderDir(); });
+  document.getElementById('next-btn')?.addEventListener('click', () => { page++; rerenderDir(); });
+}
+
+function rerenderDrawer() {
+  const existing = document.getElementById('overlay');
+  if (existing) existing.remove();
+  if (selectedRow) {
+    document.getElementById('app').insertAdjacentHTML('beforeend', renderDrawer());
+    document.getElementById('overlay')?.addEventListener('click', e => {
+      if (e.target.id==='overlay' || e.target.id==='drawer-close') {
+        selectedRow = null; rerenderDrawer();
+      }
+    });
+  }
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+fetchData();
+setInterval(fetchData, POLL_MS);
+</script>
+</body>
+</html>
