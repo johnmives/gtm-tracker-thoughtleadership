@@ -138,9 +138,10 @@
 </div>
 
 <script>
-// ── CRM Enrichment (Actively AI — pulled Mar 2026) ────────────────────────────
-// Maps lowercase company name → AI initiative text sourced from CRM account intel
-const CRM_ENRICHMENT = {
+// ── CRM Enrichment ────────────────────────────────────────────────────────────
+// Loaded dynamically from enrichment.json (updated daily by scheduled task).
+// The object below is the static fallback used if the fetch fails.
+let CRM_ENRICHMENT = {
   'aircall': 'Evolving from VoIP to AI-enabled communications platform; AI products platform, AI-powered knowledge agent, and AI-powered phone capabilities for sales teams to boost rep productivity and expand TAM via AI/texting trends.',
   'anrok': 'AI-native global sales tax automation platform — uses AI-driven classification to manage complex tax obligations at scale, embedded into revenue workflows (Salesforce Revenue Cloud) so sales teams can automate tax in the deal cycle.',
   'appfolio': 'Realm-X: embedded generative AI and agentic platform powering "Performers" and Resident Messenger agents to automate property management workflows. Used internally to drive outcome-based performance management and prioritization of high-value accounts.',
@@ -712,9 +713,26 @@ function rerenderDrawer() {
   }
 }
 
+// ── Enrichment fetch (loads enrichment.json, falls back to static data) ───────
+async function fetchEnrichment() {
+  try {
+    const res = await fetch('./enrichment.json?t=' + Date.now());
+    if (res.ok) {
+      const json = await res.json();
+      if (json.data && Object.keys(json.data).length > 0) {
+        CRM_ENRICHMENT = json.data;
+      }
+    }
+  } catch(e) { /* use static fallback */ }
+}
+
 // ── Boot ──────────────────────────────────────────────────────────────────────
-fetchData();
-setInterval(fetchData, POLL_MS);
+fetchEnrichment().then(() => {
+  fetchData();
+  setInterval(fetchData, POLL_MS);
+  // Re-fetch enrichment every 24h so live updates appear without page reload
+  setInterval(fetchEnrichment, 24 * 60 * 60 * 1000);
+});
 </script>
 </body>
 </html>
